@@ -1,9 +1,10 @@
 import os
 import sys
+from urllib.parse import urlparse
 from supabase import create_client
 
-SUPABASE_URL = os.environ["SUPABASE_URL"]
-SUPABASE_KEY = os.environ["SUPABASE_KEY"]
+SUPABASE_URL = os.environ["SUPABASE_URL"].strip()
+SUPABASE_KEY = os.environ["SUPABASE_KEY"].strip()
 
 TABLES = [
     "customers",
@@ -14,8 +15,30 @@ TABLES = [
 ]
 
 
+def safe_error(value):
+    return str(value).replace(
+        SUPABASE_KEY, "[REDACTED]"
+    )
+
+
 def main():
     print("Connecting to Supabase...")
+
+    print("\n--- CONFIGURATION CHECK ---")
+
+    parsed_url = urlparse(SUPABASE_URL)
+
+    print(
+        "Project URL format valid:",
+        parsed_url.scheme == "https"
+        and bool(parsed_url.hostname)
+        and parsed_url.hostname.endswith(".supabase.co")
+    )
+
+    print(
+        "Secret key format valid:",
+        SUPABASE_KEY.startswith("sb_secret_")
+    )
 
     supabase = create_client(
         SUPABASE_URL,
@@ -40,11 +63,30 @@ def main():
             )
 
         except Exception as exc:
-            print(
-                f"FAILED: {table} "
-                f"- {type(exc).__name__}"
-            )
             failed += 1
+
+            print(f"\nFAILED: {table}")
+            print("Error type:", type(exc).__name__)
+
+            print(
+                "Error code:",
+                safe_error(getattr(exc, "code", "Unknown"))
+            )
+
+            print(
+                "Error message:",
+                safe_error(getattr(exc, "message", str(exc)))
+            )
+
+            print(
+                "Details:",
+                safe_error(getattr(exc, "details", "None"))
+            )
+
+            print(
+                "Hint:",
+                safe_error(getattr(exc, "hint", "None"))
+            )
 
     print("\n--- TEST SUMMARY ---")
     print("Tables tested:", len(TABLES))
