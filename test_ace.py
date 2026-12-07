@@ -1,6 +1,5 @@
 import os
 import sys
-import re
 from playwright.sync_api import sync_playwright
 
 ACE_EMAIL = os.environ["ACE_EMAIL"]
@@ -10,28 +9,39 @@ DASHBOARD_URL = "https://acegrading.com/user/dashboard"
 
 
 def main():
-    stage = "Browser setup"
-
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
 
         try:
             page = browser.new_page()
-            page.set_default_timeout(60000)
+            page.set_default_timeout(30000)
 
-            stage = "Opening website"
-            print("Opening ACE Grading...", flush=True)
+            js_errors = []
+            livewire_statuses = []
 
-            response = page.goto(
+            page.on(
+                "pageerror",
+                lambda error: js_errors.append(1)
+            )
+
+            def check_response(response):
+                if "/livewire/update" in response.url:
+                    livewire_statuses.append(response.status)
+                    print(
+                        "Livewire HTTP status:",
+                        response.status,
+                        flush=True
+                    )
+
+            page.on("response", check_response)
+
+            print("Opening ACE Grading...")
+            page.goto(
                 DASHBOARD_URL,
                 wait_until="domcontentloaded"
             )
 
-            if response:
-                print("HTTP status:", response.status)
-
-            stage = "Login form"
-            print("Waiting for login form...")
+            print("Entering credentials...")
 
             page.get_by_label(
                 "Email", exact=True
@@ -41,14 +51,9 @@ def main():
                 "Password", exact=True
             ).fill(ACE_PASSWORD)
 
-            stage = "Submitting login"
-            print("Submitting login...")
-
             page.get_by_role(
                 "button", name="Log in", exact=True
             ).click()
-
-            stage = "Dashboard navigation"
 
             page.wait_for_url(
                 "**/user/dashboard**",
@@ -56,60 +61,56 @@ def main():
             )
 
             print("Dashboard URL reached.")
+            print("Waiting for dynamic content...")
 
-            stage = "Dashboard verification"
-            print("Waiting for dashboard content...")
+            page.wait_for_timeout(15000)
 
-            dashboard = page.get_by_text(
-                re.compile(
-                    r"Your Submissions In Progress",
-                    re.IGNORECASE
+            print("\n--- DASHBOARD DIAGNOSTICS ---")
+
+            body = page.locator("body").inner_text().lower()
+
+            markers = [
+                "in progress submissions",
+                "completed submissions",
+                "your submissions in progress",
+                "grading reports",
+                "affiliate dashboard",
+                "total submissions",
+                "cards graded",
+                "awaiting arrival",
+                "label printing",
+                "assembly",
+                "just a moment",
+                "verify you are human",
+                "access denied"
+            ]
+
+            for marker in markers:
+                print(f"{marker}: {marker in body}")
+
+            print(
+                "Livewire loaded:",
+                page.evaluate(
+                    "typeof window.Livewire !== 'undefined'"
                 )
-            ).first
-
-            dashboard.wait_for(
-                state="visible",
-                timeout=60000
             )
 
-            print("SUCCESS: ACE dashboard loaded.")
+            print("Livewire responses:", livewire_statuses)
+            print("JavaScript errors:", len(js_errors))
 
             print(
-                "In Progress tab detected:",
-                page.get_by_text(
-                    "In Progress Submissions",
-                    exact=True
-                ).count() > 0
-            )
-
-            print(
-                "Completed tab detected:",
-                page.get_by_text(
-                    "Completed Submissions",
-                    exact=True
-                ).count() > 0
-            )
-
-            print("Connection test complete.")
-            print("No submissions modified.")
-            print("No customer emails sent.")
-
-        except Exception as exc:
-            print("FAILED STAGE:", stage)
-            print("ERROR TYPE:", type(exc).__name__)
-
-            print(
-                "Dashboard URL detected:",
-                "/user/dashboard" in page.url
-            )
-
-            print(
-                "Login form detected:",
+                "Login form present:",
                 page.locator(
                     'input[type="password"]'
                 ).count() > 0
             )
 
+            print("--- END DIAGNOSTICS ---")
+            print("No customer data exported.")
+            print("No customer emails sent.")
+
+        except Exception as exc:
+            print("ERROR TYPE:", type(exc).__name__)
             sys.exit(1)
 
         finally:
