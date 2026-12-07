@@ -1,0 +1,32 @@
+name: Extract ACE Submissions
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  extract-ace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Playwright
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Extract ACE Submissions
+        env:
+          ACE_EMAIL: ${{ secrets.ACE_EMAIL }}
+          ACE_PASSWORD: ${{ secrets.ACE_PASSWORD }}
+        run: python extract_ace.py
