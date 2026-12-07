@@ -1,0 +1,45 @@
+name: Sync ACE Grading Submissions
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Preview without updating database"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ace-grading-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-ace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          pip install playwright supabase
+          python -m playwright install --with-deps chromium
+
+      - name: Synchronise ACE Submissions
+        env:
+          ACE_EMAIL: ${{ secrets.ACE_EMAIL }}
+          ACE_PASSWORD: ${{ secrets.ACE_PASSWORD }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: python sync_ace.py
